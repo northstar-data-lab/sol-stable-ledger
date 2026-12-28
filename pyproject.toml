@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sol-stable-ledger"
+version = "0.1.0"
+description = "Read-only Solana stablecoin treasury, Token-2022 (USDG/PYUSD), and fee reconciliation CLI & MCP server."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.11"
+authors = [{name = "Northstar Data Lab", email = "northstardatalab.hq@gmail.com"}]
+keywords = ["solana", "stablecoin", "usdg", "usdc", "pyusd", "token-2022", "accounting", "reconciliation", "mcp"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Financial and Insurance Industry",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+    "httpx>=0.27.0,<1.0.0",
+]
+
+[project.scripts]
+sol-stable-ledger = "sol_stable_ledger.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
