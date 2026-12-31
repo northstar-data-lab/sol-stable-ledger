@@ -1,0 +1,60 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "name": "sol-stable-ledger",
+  "description": "Open-source, 100% read-only Solana stablecoin (USDG/PYUSD Token-2022 + SPL) & forensic fee reconciliation CLI and MCP server.",
+  "theme": "mint",
+  "colors": {
+    "primary": "#0E9F6E",
+    "light": "#14F195",
+    "dark": "#0B7A54"
+  },
+  "appearance": {
+    "default": "system"
+  },
+  "icons": {
+    "library": "lucide"
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "GitHub",
+        "href": "https://github.com/northstar-data-lab/sol-stable-ledger"
+      },
+      {
+        "label": "Apify Cloud MCP",
+        "href": "https://apify.com/northstar-data-lab/solana-stablecoin-treasury-auditor"
+      }
+    ]
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get Started",
+        "pages": [
+          "index",
+          "quickstart"
+        ]
+      },
+      {
+        "group": "Guides & Reference",
+        "pages": [
+          "cli-reference",
+          "accounting-exports",
+          "token-2022-guide"
+        ]
+      },
+      {
+        "group": "AI Agents & Security",
+        "pages": [
+          "mcp-server",
+          "security-architecture"
+        ]
+      }
+    ]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/northstar-data-lab/sol-stable-ledger"
+    }
+  }
+}

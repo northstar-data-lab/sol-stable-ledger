@@ -1,0 +1,59 @@
+---
+title: "Overview"
+sidebarTitle: "Overview"
+description: "Open-source, 100% read-only Solana stablecoin (SPL + Token-2022) treasury reconciliation CLI and AI agent MCP server."
+icon: "book-open"
+---
+
+`sol-stable-ledger` is an MIT-licensed Python CLI and zero-dependency **Model Context Protocol (MCP)** server built for finance teams, DAOs, grant recipients, and autonomous AI agents operating with Solana stablecoins (**USDG, PYUSD, USDC, USDT, EURC, and USDS**).
+
+<Note>
+**Strictly Read-Only by Architecture:** `sol-stable-ledger` never requests, loads, stores, or transmits private keys, seed phrases, or signing endpoints. Every audit runs purely over standard Solana JSON-RPC read methods against public wallet addresses.
+</Note>
+
+## Why `sol-stable-ledger` Exists
+
+Most legacy Solana wallet scripts and crypto tax exporters only query the classic SPL Token program (`TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`). On Solana Mainnet, regulated stablecoins including **Paxos Global Dollar (`USDG`)** and **PayPal USD (`PYUSD`)** operate on **Token-2022 (Token Extensions)** (`TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`) — causing legacy scripts to silently omit their balances and transaction histories.
+
+At the same time, lumping raw `meta.fee` lamports into a single expense bucket breaks accounting reconciliation. Teams need clean separation of base network fees, compute-budget priority fees, Jito MEV tips, Token-2022 transfer fees, and failed-transaction fee burns.
+
+<CardGroup cols={2}>
+  <Card title="Dual-Program Stablecoin Coverage" icon="layers" href="/token-2022-guide">
+    Queries both classic **SPL Token** and **Token-2022** accounts natively so `USDG` and `PYUSD` never disappear from your books.
+  </Card>
+  <Card title="Forensic Fee Decomposition" icon="receipt" href="/accounting-exports">
+    Separates Base Fees, Priority Fees, Jito MEV Tips (8 official tip accounts), Token-2022 transfer fees, and Failed-Tx Fee Burns.
+  </Card>
+  <Card title="1-Click ERP & Bookkeeping Exports" icon="file-spreadsheet" href="/accounting-exports">
+    Export directly to **Xero Bank Statement CSV**, **QuickBooks Online CSV**, **Generic Double-Entry CSV**, **Canonical JSON**, and **Markdown**.
+  </Card>
+  <Card title="Zero-Dependency AI Agent MCP" icon="bot" href="/mcp-server">
+    Expose 3 read-only financial audit tools over stdio JSON-RPC 2.0 to Claude Desktop, Cursor, or any MCP client.
+  </Card>
+</CardGroup>
+
+## Supported Verified Mainnet Stablecoins
+
+| Symbol | Name | Issuer | Program | Mainnet Mint |
+| :--- | :--- | :--- | :--- | :--- |
+| **USDG** | Global Dollar (MAS-Regulated) | Paxos Digital Singapore | **Token-2022** | `2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH` |
+| **PYUSD** | PayPal USD | Paxos / PayPal | **Token-2022** | `2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo` |
+| **USDC** | USD Coin | Circle | SPL Token | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` |
+| **USDT** | Tether USD | Tether | SPL Token | `Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB` |
+| **EURC** | Euro Coin | Circle | SPL Token | `HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr` |
+| **USDS** | Sky Dollar | Sky Ecosystem | SPL Token | `USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA` |
+
+<Tip>
+Need non-stablecoin assets too? Pass `--all-tokens` in the CLI (or `"stablecoins_only": false` in MCP) to include every SPL Token and Token-2022 asset held by the wallet.
+</Tip>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="2-Minute Quickstart" icon="rocket" href="/quickstart">
+    Install locally, inspect live Mainnet balances, and export your first Xero or QuickBooks CSV.
+  </Card>
+  <Card title="Connect to AI Agents (MCP)" icon="plug" href="/mcp-server">
+    Wire `sol-stable-ledger mcp` into Claude Desktop or Cursor — or call the hosted Apify Cloud MCP Actor.
+  </Card>
+</CardGroup>

@@ -1,0 +1,108 @@
+---
+title: "Quickstart"
+sidebarTitle: "Quickstart"
+description: "Install sol-stable-ledger, query live Solana Mainnet balances across SPL + Token-2022, and export audit-ready Xero or QuickBooks statements in under 2 minutes."
+icon: "rocket"
+---
+
+## Prerequisites
+
+- **Python 3.11+**
+- A public Solana base58 wallet address (no private key required)
+- *(Optional)* A dedicated Solana JSON-RPC endpoint (Helius, FluxRPC, QuickNode, or Triton) for scanning large transaction histories without public RPC rate limits
+
+## Installation & First Reconciliation
+
+<Steps>
+  <Step title="Clone and install in editable mode">
+    `sol-stable-ledger` has only one runtime dependency (`httpx`) and ships with zero external MCP framework bloat.
+
+    ```bash
+    git clone https://github.com/northstar-data-lab/sol-stable-ledger.git
+    cd sol-stable-ledger
+    pip install -e .
+    ```
+  </Step>
+
+  <Step title="Inspect live SOL, SPL Token, and Token-2022 balances">
+    Run `balances` on any public Solana address. Under the hood, this issues parallel `getTokenAccountsByOwner` calls to both the classic SPL Token program and Token-2022.
+
+    ```bash
+    sol-stable-ledger balances <SOLANA_PUBLIC_WALLET>
+    ```
+
+    To include non-stablecoin tokens alongside verified stablecoins:
+
+    ```bash
+    sol-stable-ledger balances <SOLANA_PUBLIC_WALLET> --all-tokens --out balances.json
+    ```
+  </Step>
+
+  <Step title="Generate a reconciliation report or ERP CSV">
+    Choose from five built-in export formats (`markdown`, `xero`, `quickbooks`, `csv`, or `json`):
+
+    <CodeGroup>
+      ```bash title="Markdown Executive Report"
+      sol-stable-ledger reconcile <SOLANA_PUBLIC_WALLET> \
+        --limit 50 \
+        --format markdown \
+        --out treasury_report.md
+      ```
+
+      ```bash title="Xero Bank Statement CSV"
+      sol-stable-ledger reconcile <SOLANA_PUBLIC_WALLET> \
+        --since 2026-01-01 \
+        --until 2026-12-31 \
+        --format xero \
+        --out xero_bank_import.csv
+      ```
+
+      ```bash title="QuickBooks Online CSV"
+      sol-stable-ledger reconcile <SOLANA_PUBLIC_WALLET> \
+        --since 2026-01-01 \
+        --format quickbooks \
+        --out qbo_import.csv
+      ```
+
+      ```bash title="Canonical JSON"
+      sol-stable-ledger reconcile <SOLANA_PUBLIC_WALLET> \
+        --limit 100 \
+        --format json \
+        --out ledger.json
+      ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Forensically inspect an individual transaction">
+    Audit any single transaction signature to inspect exact base fee vs. priority fee, Jito MEV tips, Token-2022 transfer fees, and SPL Memo tags:
+
+    ```bash
+    sol-stable-ledger tx <TX_SIGNATURE> --wallet <SOLANA_PUBLIC_WALLET>
+    ```
+  </Step>
+</Steps>
+
+## Configuring a Dedicated RPC Provider
+
+By default, `sol-stable-ledger` connects to Solana's public Mainnet RPC (`https://api.mainnet-beta.solana.com`) with bounded concurrency (`--concurrency 3`) and exponential backoff on `HTTP 429`.
+
+For production audits exceeding 30–50 transactions, configure a dedicated RPC endpoint via `SOLANA_RPC_URL` or `--rpc-url`:
+
+```bash
+export SOLANA_RPC_URL="https://mainnet.helius-rpc.com/?api-key=YOUR_API_KEY"
+sol-stable-ledger reconcile <SOLANA_PUBLIC_WALLET> --limit 200 --concurrency 8 --format xero --out xero_export.csv
+```
+
+<Tip>
+Note that `--rpc-url` is a **top-level flag** placed before the subcommand when passed via CLI:
+
+`sol-stable-ledger --rpc-url "https://your-rpc-provider.example" balances <SOLANA_PUBLIC_WALLET>`
+</Tip>
+
+## Verify Your Local Installation
+
+Run the built-in unit test suite to verify dual-program balance aggregation, fee decomposition, exporter formatting, and MCP JSON-RPC tool dispatch:
+
+```bash
+pytest -v
+```

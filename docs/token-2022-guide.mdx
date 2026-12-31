@@ -1,0 +1,73 @@
+---
+title: "Token-2022 & Stablecoin Guide"
+sidebarTitle: "Token-2022 Guide"
+description: "Why legacy SPL-only scripts silently drop Paxos USDG and PayPal PYUSD on Solana Mainnet, and how sol-stable-ledger queries both token programs cleanly."
+icon: "layers"
+---
+
+## The $1B+ Token-2022 Blind Spot
+
+On Solana, fungible tokens can live under two distinct on-chain token programs:
+
+1. **Classic SPL Token Program:** `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`
+2. **Token-2022 (Token Extensions) Program:** `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`
+
+Regulated institutional stablecoins — notably **Paxos Global Dollar (`USDG`, MAS-regulated in Singapore)** and **PayPal USD (`PYUSD`)** — are issued on **Token-2022** to take advantage of Token Extensions (such as transfer hooks, metadata pointers, permanent delegate, and confidential/fee extensions).
+
+<Warning>
+If an accounting script calls `getTokenAccountsByOwner` passing only `programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"`, Solana RPC returns **zero** `USDG` and `PYUSD` accounts — with no error and no warning.
+</Warning>
+
+## How `sol-stable-ledger` Solves It
+
+### 1. Parallel Dual-Program Account Discovery
+
+Inside [`SolanaReadOnlyClient.get_all_token_accounts`](https://github.com/northstar-data-lab/sol-stable-ledger/blob/main/src/sol_stable_ledger/rpc.py), every balance lookup runs **two concurrent `getTokenAccountsByOwner` requests** with `encoding: "jsonParsed"` — one scoped to `SPL_TOKEN_PROGRAM_ID` and one scoped to `TOKEN_2022_PROGRAM_ID`:
+
+```python
+spl_res, t22_res = await asyncio.gather(
+    self.call(
+        "getTokenAccountsByOwner",
+        [wallet, {"programId": SPL_TOKEN_PROGRAM_ID}, {"encoding": "jsonParsed"}],
+    ),
+    self.call(
+        "getTokenAccountsByOwner",
+        [wallet, {"programId": TOKEN_2022_PROGRAM_ID}, {"encoding": "jsonParsed"}],
+    ),
+)
+```
+
+Each returned token account is tagged with its originating `programId`, mapped cleanly to `"SPL Token"` or `"Token-2022"`, and aggregated across multiple token accounts if a wallet holds more than one ATA for the same mint.
+
+### 2. Versioned (`v0`) Transaction & Address Lookup Table Support
+
+Modern Solana swaps and institutional transfers heavily use Versioned Transactions (`v0`) with Address Lookup Tables (ALTs). `sol-stable-ledger` always requests:
+
+```json
+{
+  "encoding": "jsonParsed",
+  "maxSupportedTransactionVersion": 0,
+  "commitment": "finalized"
+}
+```
+
+When extracting account keys for balance and fee attribution, `reconciler.py` concatenates static `message.accountKeys` with both `meta.loadedAddresses.writable` and `meta.loadedAddresses.readonly`, ensuring Jito tips and fee-payer checks remain accurate on `v0` transactions.
+
+### 3. Token-2022 Transfer Fee Metadata
+
+For Token-2022 mints that activate the `TransferFeeConfig` extension, `sol-stable-ledger` scans both top-level instructions and `meta.innerInstructions` for `transferCheckedWithFee` instructions and surfaces the exact `feeAmount.uiAmountString` inside `token2022TransferFees`.
+
+---
+
+## Verified Mainnet Stablecoin Registry
+
+All six built-in stablecoins are verified against Solana Mainnet RPC in `src/sol_stable_ledger/registry.py`:
+
+| Symbol | Peg | Decimals | Program | Verified Mainnet Mint |
+| :--- | :---: | :---: | :--- | :--- |
+| **USDG** | USD | 6 | **Token-2022** | `2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH` |
+| **PYUSD** | USD | 6 | **Token-2022** | `2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo` |
+| **USDC** | USD | 6 | SPL Token | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` |
+| **USDT** | USD | 6 | SPL Token | `Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB` |
+| **EURC** | EUR | 6 | SPL Token | `HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr` |
+| **USDS** | USD | 6 | SPL Token | `USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA` |

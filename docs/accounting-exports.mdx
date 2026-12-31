@@ -1,0 +1,92 @@
+---
+title: "Accounting & ERP Exports"
+sidebarTitle: "Accounting & Exports"
+description: "Forensic network fee decomposition rules and exact schemas for Xero CSV, QuickBooks Online CSV, Generic CSV, Canonical JSON, and Markdown reports."
+icon: "file-spreadsheet"
+---
+
+`sol-stable-ledger` is built around institutional accounting principles: every lamport and token unit delta is computed with Python `Decimal` arithmetic and reconciled cleanly so finance teams never have to manually reconcile Solscan tabs.
+
+## Forensic Network Cost Decomposition
+
+Instead of lumping `meta.fee` into a single opaque gas line, `parse_transaction_entry` breaks every transaction into distinct accounting categories:
+
+| Cost Component | Detection Method | Accounting Direction / Field |
+| :--- | :--- | :--- |
+| **Base Fee** | `min(meta.fee, num_signatures * 5,000)` lamports (`0.000005 SOL` per signature) | `solBaseFee` (attributed only if wallet is `accountKeys[0]`) |
+| **Priority Fee** | `max(0, meta.fee - base_fee)` compute-budget surcharge | `solPriorityFee` |
+| **Jito MEV Tips** | Matched against all **8 official Jito Mainnet Block Engine tip accounts** (via parsed System `transfer` instructions with `preBalances`/`postBalances` fallback) | `jitoTipSol` |
+| **Token-2022 Transfer Fees** | Parsed from `transferCheckedWithFee` instruction `info.feeAmount.uiAmountString` metadata | `token2022TransferFees` array |
+| **Failed-Tx Fee Burns** | Confirmed on-chain transactions with `meta.err != null` that still consumed lamports | Emitted as `status: "FAILED"`, `direction: "FEE_BURN"`, `asset: "SOL"` |
+| **SPL Memo References** | Extracted from SPL Memo v1 (`Memo1Uhk...`) and v2 (`MemoSq4g...`) instructions (top-level & inner instructions) | `memo` (pipe-delimited if multiple memos exist) |
+
+### Official Jito Block Engine Tip Accounts Tracked
+
+<Accordion title="View all 8 Jito Mainnet tip accounts built into registry.py">
+- `96gYZGLnJYVFmbjzopPSU6QiEV5fGqZNyN9nmNhvrZU5`
+- `HFqU5x63VTqvQss8hp11i4wVV8bD44PvwucfZ2bU7gRe`
+- `Cw8CFyM9FkoMi7K7Crf6HNQqf4uEMzpKw6QNghXLvLkY`
+- `ADaUMid9yfUytqMBgopwjb2DTLSokTSzL1zt6iGPaS49`
+- `DfXygSm4jCyNCybVYYK6DwvWqjKee8pbDmJGcLWNDXjh`
+- `ADuUkR4vqLUMWXxW9gh6D6L8pMSawimctcNZ5pGwDcEt`
+- `DttWaMuVvTiduZRnguLF7jNxTgiMBZ1hyAumKUiL2KRL`
+- `3AVi9Tg9Uo68tJfuvoKvqKNWKkC5wPdSSdeBnizKZ6jT`
+</Accordion>
+
+<Info>
+When a single transaction moves multiple stablecoins for the same wallet, `solBaseFee`, `solPriorityFee`, `jitoTipSol`, and `walletSolNetExFee` are attached **once** to the first journal line (`0.0` on subsequent lines) to prevent double-counting SOL expenses in summed spreadsheets.
+</Info>
+
+---
+
+## Export Format Specifications
+
+### 1. Xero Bank Statement CSV (`--format xero`)
+
+Matches Xero's exact official Bank Statement import column header so you can upload directly into a Xero multi-currency or USD stablecoin bank account:
+
+```csv
+*Date,*Amount,Payee,Description,Reference,Check Number
+2026-12-29,2000.0,6xKp...9vQz,[Token-2022] INFLOW USDG | Memo: INV-2026-042,5v9K2q...,https://solscan.io/tx/5v9K2q...
+```
+
+- **`*Date`**: ISO date (`YYYY-MM-DD`, UTC)
+- **`*Amount`**: Signed numeric delta (`+` for `INFLOW`, `-` for `OUTFLOW`)
+- **`Payee`**: Extracted counterparty address or `Solana <ASSET>` fallback
+- **`Description`**: `[<tokenProgram>] <direction> <asset>` plus `| Memo: <memo>` when SPL Memo is present
+- **`Reference`**: First 32 characters of the transaction signature
+- **`Check Number`**: Full clickable Solscan audit URL (`https://solscan.io/tx/<signature>`)
+
+### 2. QuickBooks Online CSV (`--format quickbooks`)
+
+Matches QuickBooks Online's 3-column bank upload template:
+
+```csv
+Date,Description,Amount
+2026-12-29,"Solana USDG (Token-2022) INFLOW counterparty=6xKp8mNq2rTv tx=5v9K2qAbCdEfGhIj",2000.0
+```
+
+### 3. Generic Double-Entry Audit CSV (`--format csv`)
+
+Full 14-column tabular ledger suitable for BigQuery, DuckDB, Snowflake, Excel pivot tables, or custom ERP pipelines:
+
+```text
+timestampUtc, signature, status, direction, asset, tokenProgram, mint, amount,
+solBaseFee, solPriorityFee, jitoTipSol, counterparty, memo, solscanUrl
+```
+
+### 4. Canonical JSON (`--format json`)
+
+Structured `schemaVersion: "1.0"` document containing four top-level keys:
+- `wallet` & `filters` (`sinceDate`, `untilDate`, `stablecoinsOnly`)
+- `currentBalances` (live `solBalance`, `totalUsdStablecoins`, `totalEurStablecoins`, `holdings`)
+- `periodSummary` (`transactionsAnalyzed`, `journalLines`, `failedTransactions`, `skippedUnavailableTransactions`, `feesSol`, `flowsByAsset`)
+- `journal` (reverse-chronological array of parsed journal lines)
+
+### 5. Executive Markdown Report (`--format markdown`)
+
+Default CLI output designed for GitHub issues, Notion pages, DAO treasury updates, and grant reporting. Includes:
+- Current SOL, USD stablecoin, and EURC balances
+- Summarized SOL fee breakdown (Base, Priority, Jito tips, failed tx count)
+- **Period Flows by Asset** table (Inflow, Outflow, Net Flow, Tx Count)
+- Top 25 **Journal Entries** with direct Solscan transaction links

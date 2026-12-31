@@ -1,0 +1,72 @@
+---
+title: "Security & Architecture"
+sidebarTitle: "Security & Architecture"
+description: "Zero-custody read-only security model, bounded RPC rate-limit handling, deterministic arithmetic, and automated verification."
+icon: "shield-check"
+---
+
+## Zero-Custody Read-Only Guarantee
+
+Financial accounting tools and AI agents should never have signing authority over treasury wallets. `sol-stable-ledger` enforces strict read-only isolation by construction:
+
+- **No Key Material Accepted:** Neither the CLI nor the MCP server defines any argument, environment variable, or code path for private keys, seed phrases, keypair files, or hardware wallets.
+- **Read-Only JSON-RPC Allowlist:** `SolanaReadOnlyClient` only invokes four standard finalized read methods:
+  1. `getBalance`
+  2. `getTokenAccountsByOwner`
+  3. `getSignaturesForAddress`
+  4. `getTransaction`
+- **No Write Methods:** `sendTransaction`, `simulateTransaction`, and account mutation calls do not exist anywhere in the codebase.
+
+<Note>
+Because the MCP server executes strictly read-only RPC lookups against public addresses, giving Claude Desktop or Cursor access to `sol-stable-ledger` introduces **zero custody or fund-drain risk**.
+</Note>
+
+---
+
+## Module Architecture
+
+<Tree>
+  <Tree.Folder name="src/sol_stable_ledger" defaultOpen>
+    <Tree.File name="registry.py — Verified SPL & Token-2022 stablecoin mints, Memo IDs & 8 Jito tip accounts" />
+    <Tree.File name="rpc.py — Async read-only Solana JSON-RPC client with Semaphore & 429 backoff" />
+    <Tree.File name="reconciler.py — Decimal balance aggregator & forensic fee/transfer parser" />
+    <Tree.File name="exporters.py — Xero CSV, QuickBooks CSV, Generic CSV, JSON & Markdown formatters" />
+    <Tree.File name="mcp_server.py — Zero-dependency JSON-RPC 2.0 stdio MCP server" />
+    <Tree.File name="cli.py — Command-line interface (balances, reconcile, tx, mcp)" />
+  </Tree.Folder>
+  <Tree.Folder name="tests" defaultOpen>
+    <Tree.File name="test_sol_stable_ledger.py — Unit & mock-RPC tests for dual-program & MCP flows" />
+  </Tree.Folder>
+</Tree>
+
+---
+
+## Reliability & Rate-Limit Design
+
+- **Finalized Commitment:** All RPC calls explicitly request `"commitment": "finalized"` to avoid reconciling unconfirmed or rolled-back slots.
+- **Bounded Async Concurrency:** Batch transaction fetching uses `asyncio.Semaphore(concurrency)` (default `3`) to avoid flooding public RPC nodes.
+- **Exponential 429 Backoff:** On `HTTP 429`, `SolanaReadOnlyClient.call` backs off exponentially (`0.8s`, `1.6s`, `3.2s`, up to `8.0s`) across up to 4 retries before raising `SolanaRpcError`.
+- **Exact Financial Arithmetic:** Token balances, inflows, outflows, net flows, and SOL fee sums are accumulated with Python `decimal.Decimal` before final rounding (`6` decimals for stablecoins, `9` decimals for SOL).
+
+## Testing & Local Verification
+
+Run the test suite locally after any modification:
+
+```bash
+pip install -e . pytest
+pytest -v
+```
+
+The test suite covers:
+- Dual-program SPL Token + Token-2022 balance aggregation (`USDG` + `USDC` + `PYUSD`)
+- Base fee vs. priority fee vs. Jito MEV tip vs. Token-2022 `transferCheckedWithFee` & SPL Memo decomposition
+- Failed-transaction `FEE_BURN` ledger emission
+- Xero CSV, QuickBooks CSV, Generic CSV, JSON, and Markdown exporter schemas
+- End-to-end MCP `initialize`, `tools/list`, and `tools/call` JSON-RPC 2.0 handlers
+
+## License & Maintenance
+
+`sol-stable-ledger` is MIT-licensed open-source software maintained by **Northstar Data Lab**.
+
+- **Source Repository:** [github.com/northstar-data-lab/sol-stable-ledger](https://github.com/northstar-data-lab/sol-stable-ledger)
+- **Hosted Cloud MCP Companion:** [apify.com/northstar-data-lab/solana-stablecoin-treasury-auditor](https://apify.com/northstar-data-lab/solana-stablecoin-treasury-auditor)

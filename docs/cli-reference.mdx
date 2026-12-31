@@ -1,0 +1,158 @@
+---
+title: "CLI Reference"
+sidebarTitle: "CLI Reference"
+description: "Complete command, flag, and environment variable reference for sol-stable-ledger."
+icon: "terminal"
+---
+
+`sol-stable-ledger` can be invoked either via the installed entry point `sol-stable-ledger` or as a Python module (`python -m sol_stable_ledger`).
+
+## Global Options & Environment Variables
+
+| Option / Env Var | Default | Description |
+| :--- | :--- | :--- |
+| `--rpc-url <URL>` | `$SOLANA_RPC_URL` or `https://api.mainnet-beta.solana.com` | Global option placed **before** the subcommand to override the Solana JSON-RPC endpoint. |
+| `SOLANA_RPC_URL` | `https://api.mainnet-beta.solana.com` | Environment variable used automatically when `--rpc-url` is omitted. |
+
+```bash
+sol-stable-ledger [--rpc-url URL] <command> [options]
+```
+
+---
+
+## `balances`
+
+Fetch a real-time read-only snapshot of native `SOL` plus token holdings across **both** the classic SPL Token program and Token-2022 (`Token Extensions`).
+
+```bash
+sol-stable-ledger balances <wallet> [--all-tokens] [--out PATH]
+```
+
+<ParamField body="wallet" type="string" required>
+  Solana base58 public wallet address to inspect.
+</ParamField>
+
+<ParamField body="--all-tokens" type="boolean" default="false">
+  Include non-stablecoin SPL Token and Token-2022 mints in the `holdings` array. When omitted, only verified stablecoins (`USDG`, `PYUSD`, `USDC`, `USDT`, `EURC`, `USDS`) are returned.
+</ParamField>
+
+<ParamField body="--out" type="string">
+  Write formatted JSON output to the given file path instead of stdout.
+</ParamField>
+
+### Example JSON Response
+
+```json
+{
+  "wallet": "H9xh6FcRpxiXk1kRBMrGPmMrCxbJMV8JeCrnUDCLo5XG",
+  "solBalance": 1.425,
+  "totalUsdStablecoins": 2500.0,
+  "totalEurStablecoins": 0.0,
+  "tokenProgramCoverage": ["SPL Token", "Token-2022"],
+  "holdings": [
+    {
+      "symbol": "USDG",
+      "name": "Global Dollar (MAS-Regulated)",
+      "mint": "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH",
+      "isKnownStablecoin": true,
+      "pegCurrency": "USD",
+      "issuer": "Paxos Digital Singapore",
+      "tokenProgram": "Token-2022",
+      "balance": 2000.0,
+      "tokenAccountsCount": 1
+    },
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "isKnownStablecoin": true,
+      "pegCurrency": "USD",
+      "issuer": "Circle",
+      "tokenProgram": "SPL Token",
+      "balance": 500.0,
+      "tokenAccountsCount": 1
+    }
+  ]
+}
+```
+
+---
+
+## `reconcile`
+
+Fetch finalized balance snapshots and recent transaction histories, decompose all network costs, aggregate asset flows, and render an audit-ready ledger in your target format.
+
+```bash
+sol-stable-ledger reconcile <wallet> \
+  [--limit N] \
+  [--since YYYY-MM-DD] \
+  [--until YYYY-MM-DD] \
+  [--all-tokens] \
+  [--concurrency N] \
+  [--format markdown|json|csv|xero|quickbooks] \
+  [--out PATH]
+```
+
+<ParamField body="wallet" type="string" required>
+  Solana base58 public wallet address to reconcile.
+</ParamField>
+
+<ParamField body="--limit" type="integer" default="30">
+  Maximum number of recent finalized signatures to retrieve via `getSignaturesForAddress` (automatically paginated in batches up to 1,000).
+</ParamField>
+
+<ParamField body="--since" type="string">
+  Inclusive UTC start date filter in `YYYY-MM-DD` format.
+</ParamField>
+
+<ParamField body="--until" type="string">
+  Inclusive UTC end date filter in `YYYY-MM-DD` format.
+</ParamField>
+
+<ParamField body="--all-tokens" type="boolean" default="false">
+  Include arbitrary SPL Token and Token-2022 movements in addition to verified stablecoins and native SOL fee/transfer lines.
+</ParamField>
+
+<ParamField body="--concurrency" type="integer" default="3">
+  Maximum concurrent `getTransaction` JSON-RPC calls governed by an `asyncio.Semaphore`. Keep at `2`–`3` for public RPC; raise to `8`–`15` on dedicated RPC providers.
+</ParamField>
+
+<ParamField body="--format" type="string" default="markdown">
+  Export format: `markdown`, `json`, `csv`, `xero`, or `quickbooks`. See [Accounting & ERP Exports](/accounting-exports) for column specifications.
+</ParamField>
+
+<ParamField body="--out" type="string">
+  Optional file path to write the rendered output. Prints to stdout if omitted.
+</ParamField>
+
+---
+
+## `tx`
+
+Run a single-transaction forensic inspection on any Solana transaction signature, including versioned (`v0`) transactions with Address Lookup Tables (`loadedAddresses`).
+
+```bash
+sol-stable-ledger tx <signature> [--wallet <SOLANA_PUBLIC_WALLET>]
+```
+
+<ParamField body="signature" type="string" required>
+  Base58 Solana transaction signature.
+</ParamField>
+
+<ParamField body="--wallet" type="string">
+  Optional public wallet address used to scope signed inflow/outflow deltas and determine whether that wallet was the fee payer (`accountKeys[0]`). When omitted, entries are aggregated across all owners in the transaction.
+</ParamField>
+
+---
+
+## `mcp`
+
+Start the line-delimited JSON-RPC 2.0 stdio **Model Context Protocol (MCP)** server for Claude Desktop, Cursor, and custom AI agents.
+
+```bash
+sol-stable-ledger mcp
+# or
+python -m sol_stable_ledger mcp
+```
+
+See [AI Agent MCP Server](/mcp-server) for full client configuration and tool input schemas.

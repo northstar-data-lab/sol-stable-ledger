@@ -1,0 +1,119 @@
+---
+title: "AI Agent MCP Server"
+sidebarTitle: "MCP Server"
+description: "Connect Claude Desktop, Cursor, or any Model Context Protocol client to sol-stable-ledger for zero-custody Solana treasury auditing."
+icon: "bot"
+---
+
+`sol-stable-ledger` includes a **zero-dependency pure-Python JSON-RPC 2.0 stdio MCP server** (`protocolVersion: "2024-11-05"`) that lets AI assistants inspect live balances, run period reconciliations, and forensically explain transactions without ever touching a private key.
+
+## Local Setup (Claude Desktop & Cursor)
+
+Add the following entry to your MCP client configuration (`claude_desktop_config.json` or `.cursor/mcp.json`):
+
+<CodeGroup>
+  ```json title="Claude Desktop / Cursor (Local stdio)"
+  {
+    "mcpServers": {
+      "sol-stable-ledger": {
+        "command": "python",
+        "args": ["-m", "sol_stable_ledger", "mcp"],
+        "env": {
+          "SOLANA_RPC_URL": "https://api.mainnet-beta.solana.com"
+        }
+      }
+    }
+  }
+  ```
+
+  ```bash title="Manual JSON-RPC Smoke Test"
+  printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' \
+    | python -m sol_stable_ledger mcp
+  ```
+</CodeGroup>
+
+<Tip>
+Want a managed cloud endpoint without installing Python locally? Use our hosted companion MCP Actor on Apify Store: [**Solana Stablecoin & Token-2022 Treasury Auditor (MCP)**](https://apify.com/northstar-data-lab/solana-stablecoin-treasury-auditor).
+</Tip>
+
+---
+
+## Exposed Read-Only MCP Tools
+
+### 1. `solana_stablecoin_balances`
+
+Read-only lookup of live native `SOL` plus SPL Token and Token-2022 stablecoin balances (`USDC`, `USDT`, `USDG`, `PYUSD`, `EURC`, `USDS`) for any public Solana address.
+
+<ParamField body="wallet" type="string" required>
+  Solana base58 public wallet address.
+</ParamField>
+
+<ParamField body="stablecoins_only" type="boolean" default="true">
+  Filter holdings strictly to verified stablecoins. Set to `false` to inspect all SPL and Token-2022 tokens.
+</ParamField>
+
+<ParamField body="rpc_url" type="string">
+  Optional custom Solana JSON-RPC endpoint URL (overrides `SOLANA_RPC_URL` for this call).
+</ParamField>
+
+---
+
+### 2. `solana_reconcile_wallet`
+
+Generate a full stablecoin & Token-2022 treasury reconciliation report separating inflows, outflows, base fees, priority fees, Jito MEV tips, and failed-transaction burns.
+
+<ParamField body="wallet" type="string" required>
+  Solana base58 public wallet address.
+</ParamField>
+
+<ParamField body="limit" type="integer" default="25">
+  Maximum recent finalized signatures to analyze (clamped between `1` and `200`).
+</ParamField>
+
+<ParamField body="since_date" type="string">
+  Optional inclusive ISO start date (`YYYY-MM-DD`).
+</ParamField>
+
+<ParamField body="until_date" type="string">
+  Optional inclusive ISO end date (`YYYY-MM-DD`).
+</ParamField>
+
+<ParamField body="stablecoins_only" type="boolean" default="true">
+  Include only verified stablecoin movements and native SOL fee-burn lines.
+</ParamField>
+
+<ParamField body="format" type="string" default="json">
+  Response format returned inside MCP text content: `"json"` or `"markdown"`.
+</ParamField>
+
+<ParamField body="rpc_url" type="string">
+  Optional custom Solana JSON-RPC endpoint URL.
+</ParamField>
+
+---
+
+### 3. `solana_explain_transaction`
+
+Forensic single-transaction breakdown covering SPL & Token-2022 balance deltas, `transferCheckedWithFee` metadata, base fee vs. priority fee, Jito tip transfers, and SPL Memos.
+
+<ParamField body="signature" type="string" required>
+  Solana base58 transaction signature.
+</ParamField>
+
+<ParamField body="wallet" type="string">
+  Optional wallet perspective for signed inflow/outflow deltas and fee-payer attribution.
+</ParamField>
+
+<ParamField body="rpc_url" type="string">
+  Optional custom Solana JSON-RPC endpoint URL.
+</ParamField>
+
+---
+
+## Example Prompts for Your AI Assistant
+
+Once connected, finance teams and developers can ask natural-language audit questions directly:
+
+- *"Check live USDG, PYUSD, and USDC balances on wallet `H9xh6FcRpxiXk1kRBMrGPmMrCxbJMV8JeCrnUDCLo5XG` and note which ones are on Token-2022."*
+- *"Reconcile our treasury wallet for the last 50 transactions in Markdown and separate priority fees and Jito tips from base fees."*
+- *"Explain transaction `<TX_SIGNATURE>` from our treasury wallet's perspective and extract any SPL Memo invoice reference."*
