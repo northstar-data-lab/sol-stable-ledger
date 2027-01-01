@@ -248,3 +248,35 @@ def test_mcp_protocol_initialize_and_list_tools() -> None:
     assert "solana_stablecoin_balances" in tool_names
     assert "solana_reconcile_wallet" in tool_names
     assert "solana_explain_transaction" in tool_names
+
+
+def test_outgoing_payee_in_xero() -> None:
+    import csv
+    import io
+
+    def balance(index: int, owner: str, amount: str) -> dict:
+        return {"accountIndex": index, "owner": owner, "mint": USDC_MINT, "uiTokenAmount": {"uiAmountString": amount}}
+
+    def send(dst: str) -> dict:
+        info = {"authority": WALLET, "source": "SourceATA", "destination": dst, "mint": USDC_MINT}
+        return {"programId": SPL_TOKEN_PROGRAM_ID, "parsed": {"type": "transferChecked", "info": info}}
+
+    # A sponsor paid the network fee. The source token account belongs to the sender.
+    msg = {"accountKeys": ["Sponsor", WALLET, "SourceATA", "DestATA", "OtherATA"], "instructions": [send("DestATA")]}
+    meta = {
+        "err": None,
+        "fee": 10001,
+        "preTokenBalances": [balance(2, WALLET, "0.05"), balance(3, "Shop", "0.696512")],
+        "postTokenBalances": [balance(2, WALLET, "0"), balance(3, "Shop", "0.746512")],
+    }
+    tx = {"transaction": {"message": msg, "signatures": ["sponsorSig", "buyerSig"]}, "meta": meta}
+    row, = parse_transaction_entry("sponsorSig", tx, wallet=WALLET)
+    assert (row["amount"], row["solBaseFee"], row["solPriorityFee"]) == (-0.05, 0, 0)
+    assert row["counterparty"] == "Shop"
+    assert list(csv.reader(io.StringIO(export_xero_csv({"journal": [row]}))))[1][2] == "Shop"
+
+    # An unknown or split destination cannot be attributed to a single payee.
+    msg["instructions"].append(send("OtherATA"))
+    assert parse_transaction_entry("sponsorSig", tx, wallet=WALLET)[0]["counterparty"] is None
+    meta["postTokenBalances"] = [balance(2, WALLET, "0"), balance(3, "Shop", "0.72"), balance(4, "Other", "0.026512")]
+    assert parse_transaction_entry("sponsorSig", tx, wallet=WALLET)[0]["counterparty"] is None
