@@ -11,7 +11,9 @@ from .registry import (
     JITO_TIP_ACCOUNTS,
     LAMPORTS_PER_SOL,
     MEMO_PROGRAM_IDS,
+    SPL_TOKEN_PROGRAM_ID,
     STABLECOINS,
+    TOKEN_2022_PROGRAM_ID,
     resolve_mint_symbol,
     resolve_program_label,
 )
@@ -123,6 +125,38 @@ def _extract_counterparties_by_mint(
                 if candidate not in by_mint[mint]:
                     by_mint[mint].append(candidate)
     return by_mint
+
+
+def _outgoing_payee(
+    instructions: list[dict[str, Any]], account_keys: list[str], meta: dict[str, Any], mint: str, wallet: str
+) -> str | None:
+    """Resolve one counterparty for the debit, never the sender's own source account."""
+    owners: dict[str, set[str]] = {}
+    for field in ("preTokenBalances", "postTokenBalances"):
+        for row in meta.get(field) or []:
+            idx = row.get("accountIndex")
+            if row.get("mint") != mint or not isinstance(idx, int) or not 0 <= idx < len(account_keys):
+                continue
+            if row.get("owner"):
+                owners.setdefault(account_keys[idx], set()).add(row["owner"])
+
+    payees: set[str] = set()
+    for ix in instructions:
+        if ix.get("programId") not in (SPL_TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID):
+            continue
+        parsed = ix.get("parsed")
+        if not isinstance(parsed, dict) or parsed.get("type") not in (
+            "transfer", "transferChecked", "transferCheckedWithFee"
+        ):
+            continue
+        info = parsed.get("info") or {}
+        if info.get("mint", mint) != mint or owners.get(info.get("source")) != {wallet}:
+            continue
+        destination = owners.get(info.get("destination"))
+        if not destination or len(destination) != 1:
+            return None
+        payees.update(destination - {wallet})
+    return next(iter(payees)) if len(payees) == 1 else None
 
 
 def _detect_token2022_transfer_fees(instructions: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -291,6 +325,9 @@ def parse_transaction_entry(
             continue
         spec = STABLECOINS.get(mint)
         cp_list = counterparties_map.get(mint) or counterparties_map.get("") or []
+        counterparty = cp_list[0] if cp_list else None
+        if wallet and delta < 0:
+            counterparty = _outgoing_payee(instructions, account_keys, meta, mint, wallet)
         lines.append(
             {
                 "timestampUtc": ts_iso,
@@ -310,7 +347,7 @@ def parse_transaction_entry(
                 "jitoTipSol": jito_tip_sol if not lines else 0.0,
                 "walletSolNetExFee": float(round(wallet_sol_delta, 9)) if not lines else 0.0,
                 "token2022TransferFees": t22_fees if not lines else [],
-                "counterparty": cp_list[0] if cp_list else None,
+                "counterparty": counterparty,
                 "memo": memo_text,
                 "solscanUrl": solscan_url,
             }
